@@ -45,8 +45,32 @@ public interface ItemRepository extends JpaRepository<Item, UUID> {
         LEFT JOIN FETCH i.claimedBy
         WHERE i.id = :id
         """)
-    Optional<Item> findWithUsersById(@Param("id") UUID id);
+    Optional<Item> findItemWithPosterAndClaimer(@Param("id") UUID id);
 
+
+    @Query(value = """
+        select new io.github.gbolahan507.giveaway.item.ItemSummary(
+            i.id, i.title, i.category, i.area, i.status,
+            u.displayName, i.postedAt)
+        from Item i
+        join i.postedBy u
+        where (:area is null or i.area = :area)
+          and (:category is null or i.category = :category)
+          and (:status is null or i.status = :status)
+        order by i.postedAt desc
+        """,
+            countQuery = """
+        select count(i)
+        from Item i
+        where (:area is null or i.area = :area)
+          and (:category is null or i.category = :category)
+          and (:status is null or i.status = :status)
+        """)
+    Page<ItemSummary> findSummaries(
+            @Param("area") String area,
+            @Param("category") Category category,
+            @Param("status") ItemStatus status,
+            Pageable pageable);
 
 
 

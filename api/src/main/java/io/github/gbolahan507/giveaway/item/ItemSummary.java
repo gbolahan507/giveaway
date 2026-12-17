@@ -1,4 +1,16 @@
 package io.github.gbolahan507.giveaway.item;
 
-public class ItemSummary {
+import java.time.Instant;
+import java.util.UUID;
+
+public record ItemSummary(
+        UUID id,
+        String title,
+        Category category,
+        String area,
+        ItemStatus status,
+        String postedByName,
+        Instant postedAt
+) {
+
 }

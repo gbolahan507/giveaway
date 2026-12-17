@@ -6,11 +6,14 @@ import io.github.gbolahan507.giveaway.common.CannotClaimOwnItemException;
 import io.github.gbolahan507.giveaway.common.ItemAlreadyClaimedException;
 import io.github.gbolahan507.giveaway.common.ItemNotFoundException;
 import io.github.gbolahan507.giveaway.common.UserNotFoundException;
-import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.data.domain.Pageable;
+
 import java.time.Clock;
 
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -33,7 +36,7 @@ public class ItemService {
     @Transactional
     public ItemDetail claim(UUID itemId, UUID userId) {
 
-        Item existing = itemRepository.findWithUsersById(itemId)
+        Item existing = itemRepository.findItemWithPosterAndClaimer(itemId)
                 .orElseThrow(() -> new ItemNotFoundException(itemId));          // 404
 
         if (existing.getPostedBy().getId().equals(userId)) {
@@ -55,7 +58,7 @@ public class ItemService {
 
 
         if (updated == 0) {
-                Item current = itemRepository.findWithUsersById(itemId)
+                Item current = itemRepository.findItemWithPosterAndClaimer(itemId)
                         .orElseThrow(() -> new ItemNotFoundException(itemId));
 
                 if(current.getClaimedBy() != null && current.getClaimedBy().getId().equals(userId)){
@@ -67,7 +70,7 @@ public class ItemService {
 
 
         return ItemDetail.from(
-                itemRepository.findWithUsersById(itemId).orElseThrow(), userId);
+                itemRepository.findItemWithPosterAndClaimer(itemId).orElseThrow(), userId);
     }
 
 
@@ -90,11 +93,19 @@ public class ItemService {
 
     @Transactional(readOnly = true)
     public ItemDetail detail(UUID itemId, UUID viewerId) {
-        Item item = itemRepository.findWithUsersById(itemId)
+        Item item = itemRepository.findItemWithPosterAndClaimer(itemId)
                 .orElseThrow(() -> new ItemNotFoundException(itemId));
 
         return ItemDetail.from(item, viewerId);
     }
+
+
+    @Transactional(readOnly = true)
+    public Page<ItemSummary> browse(String area, Category category, ItemStatus status, Pageable pageable) {
+        return  itemRepository.findSummaries(area, category,status, pageable);
+    }
+
+
 
 
 

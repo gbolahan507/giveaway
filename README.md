@@ -61,12 +61,32 @@ problem and why idempotency keys are the answer.
 
 ## Running it
 
+From a cold machine, in this order. Postgres must be up before anything
+else: both the app and the tests ask it for its version at startup, and
+without it you get `Unable to determine Dialect`, which looks like a
+config error but only means nothing answered on 5433.
+
 ```bash
+# terminal 1
 docker compose up -d            # Postgres on localhost:5433
+docker ps                       # confirm it is actually running
 cd api && ./mvnw spring-boot:run
+
+# terminal 2 (the app holds the first one)
 ./scripts/smoke.sh              # end-to-end: create, privacy check, all four claim outcomes
-./mvnw test                     # unit + concurrency specs
+cd api && ./mvnw test           # unit, browse and concurrency specs
 ```
+
+Stopping for the day: `docker compose down`. The data survives in the volume.
+
+Two things that bite:
+
+- **Port 8080 already in use** — the app is running twice.
+  `lsof -i :8080`, then `kill <pid>`.
+- **Shell variables are empty in a new terminal.** `$HAMEED`, `$BOB` and
+  `$ITEM` do not survive, so a hand-written curl gives
+  `MissingRequestHeaderException`. `scripts/smoke.sh` carries its own ids
+  and is unaffected.
 
 ## Stack
 

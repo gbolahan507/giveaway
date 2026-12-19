@@ -3,8 +3,10 @@
 # Smoke test for the giveaway API.
 # Creates an item, then exercises all four claim outcomes.
 #
-# Prerequisites: docker compose up -d, app running on 8080,
-# and the three seeded users below existing in the database.
+# Prerequisites: docker compose up -d, app running on 8080.
+# The three users below are seeded by this script if missing, so it
+# works against a freshly wiped database. There is no registration
+# endpoint yet; once JWT lands, this seeding goes away.
 #
 # Usage: ./scripts/smoke.sh
 
@@ -35,6 +37,16 @@ expect() {
     exit 1
   fi
 }
+
+echo "--- seeding users (no-op if they already exist)"
+
+docker compose exec -T db psql -q -U giveaway -d giveaway <<SQL
+INSERT INTO users (id, email, password_hash, display_name, created_at) VALUES
+  ('$HAMEED', 'hameed@test.local', 'x', 'Hameed', now()),
+  ('$BOB',    'bob@test.local',    'x', 'Bob',    now()),
+  ('$CAROL',  'carol@test.local',  'x', 'Carol',  now())
+ON CONFLICT (id) DO NOTHING;
+SQL
 
 echo "--- creating item as Hameed"
 

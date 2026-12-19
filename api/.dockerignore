@@ -1,0 +1,8 @@
+# Keep the build context small and the image clean.
+target/
+.idea/
+*.iml
+.git/
+.gitignore
+HELP.md
+mvnw.cmd

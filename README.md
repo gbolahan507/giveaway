@@ -4,6 +4,25 @@
 
 A neighbourhood surplus-giveaway API. Post things you don't need; neighbours claim them.
 
+## Live
+
+Deployed on **AWS ECS Fargate** behind an Application Load Balancer, in
+eu-west-2, against a private RDS PostgreSQL 18 instance.
+
+```bash
+curl https://gi-717a7981dbd746b6aabd9d7ce9afb9c7.ecs.eu-west-2.on.aws/actuator/health
+curl https://gi-717a7981dbd746b6aabd9d7ce9afb9c7.ecs.eu-west-2.on.aws/items
+```
+
+The database is not publicly reachable: it accepts connections only from the
+security group the task runs with. The same container image runs on a laptop,
+in Docker Compose and on AWS — only the environment variables differ
+(`DATABASE_URL`, `DB_USER`, `DB_PASSWORD`).
+
+> The service is torn down between demos to avoid running up a bill. If the
+> URL does not answer, that is why — it redeploys from the image in ECR in
+> about ten minutes.
+
 ## The problem
 
 Two people tap "Claim" on the same sofa at the same instant. Exactly one must win,

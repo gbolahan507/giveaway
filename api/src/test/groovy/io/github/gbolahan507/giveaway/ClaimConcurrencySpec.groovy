@@ -113,7 +113,7 @@ class ClaimConcurrencySpec extends Specification {
         outcomes.count { it instanceof ItemAlreadyClaimedException } == 0
 
         and: "they are the owner, and the item is claimed"
-        def saved = itemRepository.findWithUsersById(itemId).get()
+        def saved = itemRepository.findItemWithPosterAndClaimer(itemId).get()
         saved.claimedBy.id == claimer
         saved.status == ItemStatus.CLAIMED
 

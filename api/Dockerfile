@@ -1,19 +1,22 @@
 # ---------- stage 1: build the jar ----------
-# A full JDK plus Maven. None of this reaches the final image.
-FROM eclipse-temurin:21-jdk AS build
+# Maven and a full JDK, already installed. None of this reaches the
+# final image. We use the official Maven image rather than the Maven
+# wrapper here: the wrapper downloads and untars Maven at build time,
+# which fails under x86 emulation on Apple Silicon ("Function not
+# implemented" from tar). The wrapper stays in the repo for humans.
+FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /app
 
 # Copy only what Maven needs to resolve dependencies.
 # Docker caches each instruction, so as long as pom.xml is unchanged
 # the download below is reused — even when the Java source changes.
-COPY .mvn/ .mvn/
-COPY mvnw pom.xml ./
-RUN chmod +x mvnw && ./mvnw dependency:go-offline -B
+COPY pom.xml ./
+RUN mvn dependency:go-offline -B
 
 # Source changes often, so it comes last: only the steps from here
 # down re-run on an ordinary code change.
 COPY src/ src/
-RUN ./mvnw clean package -DskipTests -B
+RUN mvn clean package -DskipTests -B
 
 # ---------- stage 2: run it ----------
 # JRE only — no compiler, no Maven, no source code on a public server.

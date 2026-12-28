@@ -34,6 +34,21 @@ public class ApiExceptionHandler {
 
         }
 
+    /**
+     * Every exception this API throws deliberately. The status comes from the
+     * exception itself, so adding a new one needs no change here.
+     *
+     * Without this, these fall through to Spring's default error page — which
+     * returns a stack trace in the response body.
+     */
+    @ExceptionHandler(ApiException.class)
+    public ResponseEntity<Map<String, Object>> handleApi(ApiException ex) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("status", ex.getStatus().value());
+        body.put("message", ex.getMessage());
+        return ResponseEntity.status(ex.getStatus()).body(body);
+    }
+
     @ExceptionHandler(HttpMessageNotReadableException.class)   // body couldn't be read
     public ResponseEntity<Map<String, Object>> handleUnreadable(HttpMessageNotReadableException ex) {
         Map<String, Object> body = new LinkedHashMap<>();

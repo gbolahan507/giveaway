@@ -10,8 +10,8 @@ Deployed on **AWS ECS Fargate** behind an Application Load Balancer, in
 eu-west-2, against a private RDS PostgreSQL 18 instance.
 
 ```bash
-curl https://gi-717a7981dbd746b6aabd9d7ce9afb9c7.ecs.eu-west-2.on.aws/actuator/health
-curl https://gi-717a7981dbd746b6aabd9d7ce9afb9c7.ecs.eu-west-2.on.aws/items
+curl https://<service>.eu-west-2.on.aws/actuator/health
+curl https://<service>.eu-west-2.on.aws/items
 ```
 
 The database is not publicly reachable: it accepts connections only from the
@@ -19,9 +19,10 @@ security group the task runs with. The same container image runs on a laptop,
 in Docker Compose and on AWS — only the environment variables differ
 (`DATABASE_URL`, `DB_USER`, `DB_PASSWORD`).
 
-> The service is torn down between demos to avoid running up a bill. If the
-> URL does not answer, that is why — it redeploys from the image in ECR in
-> about ten minutes.
+> The service is torn down between demos to avoid running up a bill (~$50 a
+> month left running, most of it the load balancer). Express Mode assigns a
+> new hostname on each deploy, so the URL above is a shape rather than an
+> address — it redeploys from the image already in ECR in about ten minutes.
 
 ## The problem
 
@@ -67,12 +68,65 @@ once the condition was restored.
 
 The spec runs on every push via GitHub Actions against a real Postgres.
 
+## Authentication
+
+Register, log in, carry a token:
+
+```bash
+curl -X POST $BASE/auth/register -H 'Content-Type: application/json' \
+  -d '{"displayName":"Hameed","email":"me@example.com","password":"password123"}'
+
+TOKEN=$(curl -s -X POST $BASE/auth/login -H 'Content-Type: application/json' \
+  -d '{"email":"me@example.com","password":"password123"}' \
+  | python3 -c 'import sys,json; print(json.load(sys.stdin)["token"])')
+
+curl -X POST $BASE/items -H "Authorization: Bearer $TOKEN" ...
+```
+
+Passwords are stored as BCrypt hashes — algorithm, work factor and a random
+per-user salt in one string, capped at 72 bytes because BCrypt silently
+truncates beyond that. A failed login returns the same `401` and the same
+message whether the email is unknown or the password is wrong, and an unknown
+email is still compared against a dummy hash so the *response time* does not
+leak the difference either.
+
+The token is a JWT signed with HS256, carrying `iss`, `sub`, `iat` and `exp`,
+valid for 24 hours. `sub` is the user's id rather than their email: a JWT is
+signed, not encrypted, so every claim is readable by anyone holding it, and
+an email can change. There is no revocation — a token is valid until it
+expires. That is a deliberate trade for an app whose worst case is a
+mis-claimed free sofa; a shorter expiry would need refresh tokens.
+
+`/auth/**`, `GET /items`, `GET /items/{id}` and `/actuator/**` are open.
+Everything else requires a token. Health has to stay open or the load
+balancer's check fails and every target is marked unhealthy.
+
+Browsing anonymously is safe because the list projection never selects
+`contact` — the column is not in the query. On a single item, `contact` is
+returned only to the poster or the person who claimed it; everyone else,
+signed in or not, gets `null`.
+
+### Why the identity header had to go
+
+Until JWT landed, requests carried `Giveaway-User-Id` as a stand-in. Adding
+token validation alone would not have fixed it: the filter would prove the
+caller was a real user, and then the controller would still take *which* user
+from a header the caller typed. Any registered account could have read every
+poster's phone number by passing their id, or listed items under someone
+else's name with its own number in `contact`.
+
+The rule it comes down to: never let the caller supply the answer to a
+question you are about to make a decision on. `scripts/smoke.sh` asserts it —
+it sends Bob's token with Hameed's id in the old header and checks the item
+is posted as Bob.
+
 ## Status
 
-The claim flow is complete and tested. Still to come: authentication
-(requests currently carry a `Giveaway-User-Id` header as a deliberate
-stand-in for a JWT), the filtered list endpoint, release-claim, and
-image upload.
+The claim flow, the filtered list endpoint and authentication are complete
+and tested. Still to come: release-claim, `GET /me/items` and `/me/claims`,
+and image upload via presigned S3 URLs — deliberately after authentication,
+so the "is this your item?" check rests on a signed token rather than a
+forgeable header.
 
 Design decisions and their trade-offs are recorded in
 [`docs/CHALLENGES.md`](docs/CHALLENGES.md) — including the duplicate-create
@@ -92,9 +146,12 @@ docker ps                       # confirm it is actually running
 cd api && ./mvnw spring-boot:run
 
 # terminal 2 (the app holds the first one)
-./scripts/smoke.sh              # end-to-end: create, privacy check, all four claim outcomes
+./scripts/smoke.sh              # end-to-end: register, login, privacy checks, four claim outcomes
 cd api && ./mvnw test           # unit, browse and concurrency specs
 ```
+
+The smoke test takes an optional base URL, so the same script runs against a
+deployed instance: `./scripts/smoke.sh https://<service>.eu-west-2.on.aws`.
 
 Stopping for the day: `docker compose down`. The data survives in the volume.
 
@@ -102,14 +159,15 @@ Two things that bite:
 
 - **Port 8080 already in use** — the app is running twice.
   `lsof -i :8080`, then `kill <pid>`.
-- **Shell variables are empty in a new terminal.** `$HAMEED`, `$BOB` and
-  `$ITEM` do not survive, so a hand-written curl gives
-  `MissingRequestHeaderException`. `scripts/smoke.sh` carries its own ids
-  and is unaffected.
+- **Shell variables are empty in a new terminal.** `$TOKEN` and `$ITEM` do
+  not survive, so a hand-written curl gives `401`. Log in again.
+  `scripts/smoke.sh` registers its own users on every run and is unaffected.
+- **Behaviour not matching the code** usually means the JVM is still running
+  the classes it started with. Restart before debugging the logic.
 
 ## Stack
 
-Java 21 · Spring Boot 4.1 · Spring Data JPA · PostgreSQL 16 · Spock 2.4 / Groovy 5 · GitHub Actions
+Java 21 · Spring Boot 4.1 · Spring Data JPA · PostgreSQL 18 · Spring Security 7 · Spock 2.4 / Groovy 5 · GitHub Actions
 
 ## Data model
 
